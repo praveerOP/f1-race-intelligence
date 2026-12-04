@@ -9,7 +9,7 @@
 ![Streamlit](https://img.shields.io/badge/Streamlit-dashboard-FF4B4B?logo=streamlit&logoColor=white)
 ![Kafka](https://img.shields.io/badge/Apache%20Kafka-streaming%20(stretch)-231F20?logo=apachekafka&logoColor=white)
 
-Course project for CS-GY 6513 Big Data (NYU Tandon, Fall 2026) by Mohit Gangwani, Adwait Kakad and Praveer Dwivedi.
+Course project for CS-GY 6513 Big Data (NYU Tandon, Fall 2026) 
 
 ## Highlights
 
