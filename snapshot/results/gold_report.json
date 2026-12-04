@@ -1,0 +1,20 @@
+{
+  "driver_race_pace": {
+    "rows": 16137
+  },
+  "stint_degradation": {
+    "rows": 16429
+  },
+  "circuit_degradation": {
+    "rows": 327
+  },
+  "pit_stop_summary": {
+    "rows": 359
+  },
+  "strategy_by_circuit": {
+    "rows": 1189
+  },
+  "driver_season_summary": {
+    "rows": 3257
+  }
+}

@@ -1,0 +1,60 @@
+name: Spark pipeline smoke test
+
+# Starts the Docker Spark cluster (1 master + 2 workers) and runs the whole
+# pipeline (bronze, silver, gold, ML, experiments) on synthetic sample data.
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  dashboard:
+    # Renders every dashboard page from the committed snapshot/ (what the
+    # hosted Streamlit app runs on) and fails on any exception.
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - run: pip install -r dashboard/requirements.txt
+      - run: python scripts/test_dashboard.py
+
+  smoke:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Start Spark cluster
+        run: make up
+
+      - name: Wait for 2 workers to register
+        run: |
+          for i in $(seq 1 30); do
+            n=$(curl -s http://localhost:8080/json/ | python3 -c 'import json,sys; print(len([w for w in json.load(sys.stdin)["workers"] if w["state"]=="ALIVE"]))' 2>/dev/null || echo 0)
+            echo "alive workers: $n"
+            [ "$n" -ge 2 ] && exit 0
+            sleep 3
+          done
+          exit 1
+
+      - name: Run pipeline on sample data
+        run: make smoke
+
+      - name: Check outputs
+        run: |
+          test -f results_sample/bronze_report.json
+          test -f results_sample/ml_metrics.json
+          test -f results_sample/experiments.json
+          ls data/lake_sample/gold
+
+      - name: Cluster logs on failure
+        if: failure()
+        run: docker compose logs --tail 200
+
+      - name: Stop cluster
+        if: always()
+        run: make down

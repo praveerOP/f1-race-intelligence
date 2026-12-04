@@ -14,8 +14,15 @@ import pandas as pd
 import streamlit as st
 
 ROOT = os.environ.get("PROJECT_ROOT", os.path.abspath(os.path.join(os.path.dirname(__file__), "..")))
-LAKE = os.environ.get("LAKE_PATH", os.path.join(ROOT, "data", "lake"))
-RESULTS = os.path.join(ROOT, "results")
+# snapshot/ holds a committed copy of the gold tables and results (made with
+# scripts/make_snapshot.sh) so the dashboard can be hosted without Spark, e.g.
+# on Streamlit Community Cloud. A local pipeline run always takes precedence.
+SNAPSHOT = os.path.join(ROOT, "snapshot")
+_LOCAL_LAKE = os.environ.get("LAKE_PATH", os.path.join(ROOT, "data", "lake"))
+_LOCAL_RESULTS = os.path.join(ROOT, "results")
+LAKE = _LOCAL_LAKE if os.path.isdir(os.path.join(_LOCAL_LAKE, "gold")) else os.path.join(SNAPSHOT, "lake")
+RESULTS = (_LOCAL_RESULTS if os.path.exists(os.path.join(_LOCAL_RESULTS, "bronze_report.json"))
+           else os.path.join(SNAPSHOT, "results"))
 
 st.set_page_config(page_title="F1 Race Intelligence", layout="wide")
 
@@ -29,6 +36,9 @@ def gold(name):
 @st.cache_data
 def race_laps(year, race_id):
     path = os.path.join(LAKE, "silver", "lap_times")
+    # The hosted snapshot only carries recent seasons of the lap table.
+    if not os.path.isdir(os.path.join(path, f"year={int(year)}")):
+        return pd.DataFrame(columns=["race_id", "driver_id", "lap", "lap_ms", "stint", "is_clean"])
     df = pd.read_parquet(
         path,
         columns=["race_id", "driver_id", "lap", "lap_ms", "stint", "is_clean"],
@@ -115,9 +125,12 @@ def page_degradation():
     pick = st.multiselect("Lap chart drivers", drivers["driver_code"].tolist(),
                           default=drivers["driver_code"].tolist()[:3])
     laps = race_laps(year, race_id)
-    laps = laps[laps["is_clean"]].merge(drivers, on="driver_id")
-    laps = laps[laps["driver_code"].isin(pick)]
-    if not laps.empty:
+    if laps.empty:
+        st.caption("Lap-by-lap chart is not included for this season in the hosted demo.")
+    else:
+        laps = laps[laps["is_clean"]].merge(drivers, on="driver_id")
+        laps = laps[laps["driver_code"].isin(pick)]
+    if not laps.empty and "driver_code" in laps:
         st.line_chart(laps.pivot_table(index="lap", columns="driver_code", values="lap_ms"))
 
     if not circ.empty:

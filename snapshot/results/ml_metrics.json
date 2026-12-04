@@ -1,0 +1,37 @@
+{
+  "model": "GBTRegressor",
+  "label": "pace_delta_pct (lap time vs race reference, percent)",
+  "features": [
+    "lap_in_stint",
+    "stint",
+    "lap_frac",
+    "grid",
+    "year",
+    "circuit_key_idx",
+    "constructor_key_idx"
+  ],
+  "split": "by season (train <= 2022, test > 2022)",
+  "train_rows": 229739,
+  "test_rows": 87084,
+  "params": {
+    "maxIter": 40,
+    "maxDepth": 6,
+    "tuned": false
+  },
+  "metrics": {
+    "rmse": 1.8405,
+    "mae": 1.2389,
+    "r2": -0.0437,
+    "baseline_rmse": 1.8017
+  },
+  "feature_importances": {
+    "lap_in_stint": 0.0494,
+    "stint": 0.0798,
+    "lap_frac": 0.1601,
+    "grid": 0.0567,
+    "year": 0.2198,
+    "circuit_key_idx": 0.3046,
+    "constructor_key_idx": 0.1295
+  },
+  "train_partitions": 4
+}

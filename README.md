@@ -1,7 +1,8 @@
 # F1 Race Intelligence
 
-**Distributed Formula 1 analytics on Apache Spark.** 75 seasons of F1 data go into a bronze, silver and gold Parquet data lake on a multi-node Spark cluster. The pipeline produces race pace, tyre degradation, pit stop and strategy analytics, trains a Spark MLlib model, and measures how data distribution techniques (partitioning, join strategies, combiners, skew handling, bucketing, caching, scale-out) change performance.
+**Distributed Formula 1 analytics on Apache Spark.** 77 seasons of F1 data (1950 to 2026, 891,000 laps) go into a bronze, silver and gold Parquet data lake on a multi-node Spark cluster. The pipeline produces race pace, tyre degradation, pit stop and strategy analytics, trains a Spark MLlib model, and measures how data distribution techniques (partitioning, join strategies, combiners, skew handling, bucketing, caching, scale-out) change performance.
 
+[![Spark pipeline smoke test](https://github.com/praveerOP/f1-race-intelligence/actions/workflows/smoke.yml/badge.svg)](https://github.com/praveerOP/f1-race-intelligence/actions/workflows/smoke.yml)
 ![Apache Spark](https://img.shields.io/badge/Apache%20Spark-3.5.8-E25A1C?logo=apachespark&logoColor=white)
 ![Python](https://img.shields.io/badge/Python-3-3776AB?logo=python&logoColor=white)
 ![Parquet](https://img.shields.io/badge/Apache%20Parquet-data%20lake-50ABF1?logo=apache&logoColor=white)
@@ -13,7 +14,7 @@ Course project for CS-GY 6513 Big Data (NYU Tandon, Fall 2026)
 
 ## Highlights
 
-- **Medallion data lake:** raw Kaggle CSVs become typed bronze Parquet, cleaned silver tables (lap times partitioned by season) and gold analytics tables.
+- **Medallion data lake:** raw Ergast CSVs become typed bronze Parquet, cleaned silver tables (lap times partitioned by season) and gold analytics tables.
 - **Runs on a real cluster:** Spark standalone with 1 master and 2 workers in Docker Compose. The same code runs against Amazon S3 by changing one variable.
 - **7 controlled distribution experiments:** partition pruning, broadcast vs sort-merge vs shuffle-hash joins, shuffle partition tuning, skew (salting and AQE), map-side combiners, caching and bucketing. Each records the median time plus Spark stage metrics.
 - **Scaling study:** strong scaling and data-size scaling on 1, 2 and 4 executor cores.
@@ -31,7 +32,8 @@ Course project for CS-GY 6513 Big Data (NYU Tandon, Fall 2026)
 | Streaming (stretch) | Apache Kafka 3.8 (KRaft), Spark Structured Streaming, kafka-python |
 | Analysis and visuals | pandas, NumPy, PyArrow, Matplotlib, Streamlit |
 | Infrastructure | Docker, Docker Compose, Make, Bash |
-| Data | Kaggle Formula 1 World Championship dataset, 1950 to 2024 (Ergast, CC0) |
+| Data | Ergast Formula 1 tables, 1950 to 2026 (Kaggle dataset or its GitHub mirror, CC0) |
+| CI and hosting | GitHub Actions, Streamlit Community Cloud |
 
 ## Quickstart
 
@@ -42,37 +44,72 @@ git clone https://github.com/praveerOP/f1-race-intelligence.git
 cd f1-race-intelligence
 make up        # build images, start the Spark master and 2 workers (UI: http://localhost:8080)
 make smoke     # end-to-end test on synthetic sample data (writes data/lake_sample)
-make data      # download the Kaggle dataset (needs a Kaggle API token)
+make data      # download the F1 CSVs (Kaggle CLI if set up, otherwise the GitHub mirror)
 make pipeline  # bronze, silver, gold, ML model and experiments on the real data
 make dashboard # http://localhost:8501
 ```
 
 See [How to run](#how-to-run) for the scaling study, single stages, streaming and S3.
 
+## Screenshots
+
+| Race pace | Tyre degradation |
+|---|---|
+| ![Race pace](docs/images/race_pace.png) | ![Tyre degradation](docs/images/tyre_degradation.png) |
+| **ML model** | **Distribution experiments** |
+| ![ML model](docs/images/ml_model.png) | ![Distribution experiments](docs/images/experiments.png) |
+
+## Results
+
+Measured on the Docker cluster (2 workers, 4 executor cores) with the full dataset: 891,467 laps, 23,014 pit stops and 1,172 races. Times are medians of 3 runs.
+
+| Experiment | Result |
+|---|---|
+| E1 partition pruning | Partitioning by season cut the data scanned for a one-season query from **5.7 MB to 0.14 MB (40x less)**. Time is about the same at this size. |
+| E2 join strategy | A broadcast join shuffled **0.02 MB vs 5.2 MB** for sort-merge, and ran in 0.25 s vs 0.33 s. |
+| E3 shuffle partitions | Fastest at **8 partitions (0.20 s)**, about 2x the cores. 800 partitions took 0.99 s (5x slower) from scheduling overhead. |
+| E5 map-side combiners | `groupByKey` shuffled **3.58 MB**, while `reduceByKey` and `aggregateByKey` shuffled **0.011 MB (about 300x less)**. |
+| E6 caching | Three follow-up queries dropped from **0.57 s to 0.21 s** once the table was cached. |
+| E7 bucketing | Bucketing both tables by (race, driver) removed **both shuffle exchanges** from the join plan (8.6 MB shuffled down to 0). |
+| Scaling | On the x16 dataset (6.0M rows), 4 cores ran **1.43x faster** than 1 core (5.54 s to 3.87 s). On the x1 data, more cores were slower: fixed overhead dominates small inputs. |
+| ML model | The GBT lap-pace model (train up to 2022, test 2023 onwards) reached RMSE 1.84 vs **1.80 for the mean baseline**. It does not beat the baseline yet, so the features need more work. |
+
+Full numbers, physical plans and figures: `results/experiments.json`, `results/scaling.csv` and `results/figures/`. A copy is committed in [`snapshot/results`](snapshot/results).
+
+## Hosted dashboard
+
+The dashboard runs without Spark from a committed snapshot of the pipeline outputs (`snapshot/`: all gold tables, results and figures, plus lap-by-lap data from 2018 on). To refresh it after a new pipeline run:
+
+```bash
+make snapshot   # copies data/lake/gold, recent silver laps and results/ into snapshot/
+```
+
+To deploy it on [Streamlit Community Cloud](https://share.streamlit.io), create an app from this repo with main file `dashboard/app.py`. It installs `dashboard/requirements.txt`, which needs no Spark.
+
 ---
 
 ## Dataset
 
-**Formula 1 World Championship (1950 to 2024)** on Kaggle by Vopani (Rohan Rao).
+**Formula 1 World Championship** on Kaggle by Vopani (Rohan Rao).
 Link: https://www.kaggle.com/datasets/rohanrao/formula-1-world-championship-1950-2020
-License: CC0 Public Domain. The data is compiled from the Ergast motor racing database, which is the standard historical F1 source. The TracingInsights RaceData repository named in our proposal publishes the same Ergast table layout, so it can be used as a mirror.
+License: CC0 Public Domain. The data is compiled from the Ergast motor racing database, which is the standard historical F1 source. The TracingInsights RaceData repository named in our proposal publishes the same Ergast table layout, so it can be used as a mirror. The results above use that mirror (github.com/TracingInsights/RaceData, updated through the 2026 season), and `make data` falls back to it when the Kaggle CLI is not set up.
 
 Tables we use:
 
 | File | Rows (approx.) | Content | Role |
 |---|---|---|---|
-| lap_times.csv | ~590,000 | every lap of every driver since 1996 | main fact table |
-| pit_stops.csv | ~11,000 | every pit stop since 2011 | fact |
-| results.csv | ~26,000 | final result of every driver in every race | fact |
-| races.csv | ~1,100 | race, season, round, circuit, date | dimension |
-| drivers.csv | ~860 | driver names and codes | dimension |
+| lap_times.csv | ~891,000 | every lap of every driver since 1996 | main fact table |
+| pit_stops.csv | ~23,000 | every pit stop since 2011 | fact |
+| results.csv | ~28,000 | final result of every driver in every race | fact |
+| races.csv | ~1,170 | race, season, round, circuit, date | dimension |
+| drivers.csv | ~885 | driver names and codes | dimension |
 | constructors.csv | ~210 | team names | dimension |
 | circuits.csv | ~77 | circuit names and locations | dimension |
 | status.csv | ~140 | finish status (Finished, Engine, +1 Lap ...) | dimension |
 
 The exact counts are written to `results/bronze_report.json` when the pipeline runs. Use those numbers in the report.
 
-**Is it big enough?** The raw files are small (tens of MB). That is fine for learning, but distribution effects only show at larger sizes. So `jobs/06_scaling_job.py` builds scaled copies of lap_times (x1, x4, x16 and more, about 5 million rows at x16) inside Spark and the scaling study runs on those. This is a standard way to do weak scaling tests, and the README and report say clearly that the scaled rows are replicas.
+**Is it big enough?** The raw files are small (tens of MB). That is fine for learning, but distribution effects only show at larger sizes. So `jobs/06_scaling_job.py` builds scaled copies of lap_times (x1, x4, x16 and more, about 6 million rows at x16) inside Spark and the scaling study runs on those. This is a standard way to do weak scaling tests, and the README and report say clearly that the scaled rows are replicas.
 
 ---
 

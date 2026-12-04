@@ -1,0 +1,571 @@
+{
+  "cluster": {
+    "spark_version": "3.5.8",
+    "master": "spark://spark-master:7077",
+    "default_parallelism": 4,
+    "executors": 4,
+    "cores_max": "4",
+    "executor_memory": "1g",
+    "shuffle_partitions": "16"
+  },
+  "experiments": {
+    "E1": {
+      "name": "partition_pruning",
+      "question": "Average lap per driver in 2026",
+      "year_folders_total": 45,
+      "year_folders_read_partitioned": 1,
+      "partition_filter_in_plan": "PartitionFilters: [isnotnull(year#20), (year#20 = 2026)]",
+      "variants": [
+        {
+          "name": "E1_partitioned_by_year",
+          "seconds_median": 0.228,
+          "seconds_all": [
+            0.554,
+            0.228,
+            0.162
+          ],
+          "stages": 2,
+          "tasks": 17,
+          "input_bytes": 143790,
+          "input_records": 25663,
+          "shuffle_read_bytes": 1154,
+          "shuffle_write_bytes": 1154,
+          "executor_run_time_ms": 111,
+          "metrics_available": true
+        },
+        {
+          "name": "E1_flat_no_partitions",
+          "seconds_median": 0.203,
+          "seconds_all": [
+            0.309,
+            0.2,
+            0.203
+          ],
+          "stages": 2,
+          "tasks": 20,
+          "input_bytes": 5695080,
+          "input_records": 525734,
+          "shuffle_read_bytes": 4656,
+          "shuffle_write_bytes": 4656,
+          "executor_run_time_ms": 381,
+          "metrics_available": true
+        }
+      ],
+      "plan_partitioned": "*(2) HashAggregate(keys=[driver_id#1], functions=[avg(lap_ms#6L)], output=[driver_id#1, avg(lap_ms)#354])\n+- Exchange hashpartitioning(driver_id#1, 16), ENSURE_REQUIREMENTS, [plan_id=374]\n   +- *(1) HashAggregate(keys=[driver_id#1], functions=[partial_avg(lap_ms#6L)], output=[driver_id#1, sum#359, count#360L])\n      +- *(1) Project [driver_id#1, lap_ms#6L]\n         +- *(1) ColumnarToRow\n            +- FileScan parquet [driver_id#1,lap_ms#6L,year#20] Batched: true, DataFilters: [], Format: Parquet, Location: InMemoryFileIndex(1 paths)[file:/opt/project/data/lake/silver/lap_times], PartitionFilters: [isnotnull(year#20), (year#20 = 2026)], PushedFilters: [], ReadSchema: struct<driver_id:int,lap_ms:bigint>\n"
+    },
+    "E2": {
+      "name": "join_strategies",
+      "question": "lap_times JOIN dim_drivers, then average lap per driver",
+      "variants": [
+        {
+          "name": "E2_join_broadcast",
+          "seconds_median": 0.251,
+          "seconds_all": [
+            0.41,
+            0.251,
+            0.21
+          ],
+          "stages": 3,
+          "tasks": 21,
+          "input_bytes": 7010495,
+          "input_records": 892352,
+          "shuffle_read_bytes": 20594,
+          "shuffle_write_bytes": 20594,
+          "executor_run_time_ms": 474,
+          "metrics_available": true,
+          "hint": "broadcast",
+          "strategy_in_plan": "BroadcastHashJoin",
+          "exchanges": 1,
+          "plan": "*(3) HashAggregate(keys=[driver_name#373], functions=[avg(lap_ms#6L)], output=[driver_name#373, avg(lap_ms)#436])\n+- Exchange hashpartitioning(driver_name#373, 16), ENSURE_REQUIREMENTS, [plan_id=512]\n   +- *(2) HashAggregate(keys=[driver_name#373], functions=[partial_avg(lap_ms#6L)], output=[driver_name#373, sum#441, count#442L])\n      +- *(2) Project [lap_ms#6L, driver_name#373]\n         +- *(2) BroadcastHashJoin [driver_id#1], [driver_id#370], Inner, BuildRight, false\n            :- *(2) Project [driver_id#1, lap_ms#6L]\n            :  +- *(2) Filter isnotnull(driver_id#1)\n            :     +- *(2) ColumnarToRow\n            :        +- FileScan parquet [driver_id#1,lap_ms#6L,year#20] Batched: true, DataFilters: [isnotnull(driver_id#1)], Format: Parquet, Location: InMemoryFileIndex(1 paths)[file:/opt/project/data/lake/silver/lap_times], PartitionFilters: [], PushedFilters: [IsNotNull(driver_id)], ReadSchema: struct<driver_id:int,lap_ms:bigint>\n            +- BroadcastExchange HashedRelationBroadcastMode(List(cast(input[0, int, false] as bigint)),false), [plan_id=506]\n               +- *(1) Filter isnotnull(driver_id#370)\n                  +- *(1) ColumnarToRow\n                     +- FileScan parquet [driver_id#370,driver_name#373] Batched: true, DataFilters: [isnotnull(driver_id#370)], Format: Parquet, Location: InMemoryFileIndex(1 paths)[file:/opt/project/data/lake/silver/dim_drivers], PartitionFilters: [], PushedFilters: [IsNotNull(driver_id)], ReadSchema: struct<driver_id:int,driver_name:string>\n"
+        },
+        {
+          "name": "E2_join_merge",
+          "seconds_median": 0.326,
+          "seconds_all": [
+            0.569,
+            0.326,
+            0.285
+          ],
+          "stages": 4,
+          "tasks": 37,
+          "input_bytes": 7010495,
+          "input_records": 892352,
+          "shuffle_read_bytes": 5165880,
+          "shuffle_write_bytes": 5165880,
+          "executor_run_time_ms": 699,
+          "metrics_available": true,
+          "hint": "merge",
+          "strategy_in_plan": "SortMergeJoin",
+          "exchanges": 3,
+          "plan": "*(6) HashAggregate(keys=[driver_name#373], functions=[avg(lap_ms#6L)], output=[driver_name#373, avg(lap_ms)#510])\n+- Exchange hashpartitioning(driver_name#373, 16), ENSURE_REQUIREMENTS, [plan_id=928]\n   +- *(5) HashAggregate(keys=[driver_name#373], functions=[partial_avg(lap_ms#6L)], output=[driver_name#373, sum#515, count#516L])\n      +- *(5) Project [lap_ms#6L, driver_name#373]\n         +- *(5) SortMergeJoin [driver_id#1], [driver_id#370], Inner\n            :- *(2) Sort [driver_id#1 ASC NULLS FIRST], false, 0\n            :  +- Exchange hashpartitioning(driver_id#1, 16), ENSURE_REQUIREMENTS, [plan_id=910]\n            :     +- *(1) Project [driver_id#1, lap_ms#6L]\n            :        +- *(1) Filter isnotnull(driver_id#1)\n            :           +- *(1) ColumnarToRow\n            :              +- FileScan parquet [driver_id#1,lap_ms#6L,year#20] Batched: true, DataFilters: [isnotnull(driver_id#1)], Format: Parquet, Location: InMemoryFileIndex(1 paths)[file:/opt/project/data/lake/silver/lap_times], PartitionFilters: [], PushedFilters: [IsNotNull(driver_id)], ReadSchema: struct<driver_id:int,lap_ms:bigint>\n            +- *(4) Sort [driver_id#370 ASC NULLS FIRST], false, 0\n               +- Exchange hashpartitioning(driver_id#370, 16), ENSURE_REQUIREMENTS, [plan_id=919]\n                  +- *(3) Filter isnotnull(driver_id#370)\n                     +- *(3) ColumnarToRow\n                        +- FileScan parquet [driver_id#370,driver_name#373] Batched: true, DataFilters: [isnotnull(driver_id#370)], Format: Parquet, Location: InMemoryFileIndex(1 paths)[file:/opt/project/data/lake/silver/dim_drivers], PartitionFilters: [], PushedFilters: [IsNotNull(driver_id)], ReadSchema: struct<driver_id:int,driver_name:string>\n"
+        },
+        {
+          "name": "E2_join_shuffle_hash",
+          "seconds_median": 0.254,
+          "seconds_all": [
+            0.418,
+            0.242,
+            0.254
+          ],
+          "stages": 4,
+          "tasks": 37,
+          "input_bytes": 7010495,
+          "input_records": 892352,
+          "shuffle_read_bytes": 5165873,
+          "shuffle_write_bytes": 5165873,
+          "executor_run_time_ms": 624,
+          "metrics_available": true,
+          "hint": "shuffle_hash",
+          "strategy_in_plan": "ShuffledHashJoin",
+          "exchanges": 3,
+          "plan": "*(4) HashAggregate(keys=[driver_name#373], functions=[avg(lap_ms#6L)], output=[driver_name#373, avg(lap_ms)#584])\n+- Exchange hashpartitioning(driver_name#373, 16), ENSURE_REQUIREMENTS, [plan_id=1434]\n   +- *(3) HashAggregate(keys=[driver_name#373], functions=[partial_avg(lap_ms#6L)], output=[driver_name#373, sum#589, count#590L])\n      +- *(3) Project [lap_ms#6L, driver_name#373]\n         +- *(3) ShuffledHashJoin [driver_id#1], [driver_id#370], Inner, BuildRight\n            :- Exchange hashpartitioning(driver_id#1, 16), ENSURE_REQUIREMENTS, [plan_id=1422]\n            :  +- *(1) Project [driver_id#1, lap_ms#6L]\n            :     +- *(1) Filter isnotnull(driver_id#1)\n            :        +- *(1) ColumnarToRow\n            :           +- FileScan parquet [driver_id#1,lap_ms#6L,year#20] Batched: true, DataFilters: [isnotnull(driver_id#1)], Format: Parquet, Location: InMemoryFileIndex(1 paths)[file:/opt/project/data/lake/silver/lap_times], PartitionFilters: [], PushedFilters: [IsNotNull(driver_id)], ReadSchema: struct<driver_id:int,lap_ms:bigint>\n            +- Exchange hashpartitioning(driver_id#370, 16), ENSURE_REQUIREMENTS, [plan_id=1428]\n               +- *(2) Filter isnotnull(driver_id#370)\n                  +- *(2) ColumnarToRow\n                     +- FileScan parquet [driver_id#370,driver_name#373] Batched: true, DataFilters: [isnotnull(driver_id#370)], Format: Parquet, Location: InMemoryFileIndex(1 paths)[file:/opt/project/data/lake/silver/dim_drivers], PartitionFilters: [], PushedFilters: [IsNotNull(driver_id)], ReadSchema: struct<driver_id:int,driver_name:string>\n"
+        }
+      ]
+    },
+    "E3": {
+      "name": "shuffle_partitions",
+      "question": "groupBy(race, driver) median, mean, count",
+      "variants": [
+        {
+          "name": "E3_shuffle_partitions_2",
+          "seconds_median": 0.346,
+          "seconds_all": [
+            0.827,
+            0.346,
+            0.278
+          ],
+          "stages": 2,
+          "tasks": 6,
+          "input_bytes": 6565852,
+          "input_records": 891467,
+          "shuffle_read_bytes": 5743397,
+          "shuffle_write_bytes": 5743397,
+          "executor_run_time_ms": 765,
+          "metrics_available": true,
+          "shuffle_partitions": 2
+        },
+        {
+          "name": "E3_shuffle_partitions_4",
+          "seconds_median": 0.215,
+          "seconds_all": [
+            0.222,
+            0.215,
+            0.194
+          ],
+          "stages": 2,
+          "tasks": 8,
+          "input_bytes": 6565852,
+          "input_records": 891467,
+          "shuffle_read_bytes": 5805503,
+          "shuffle_write_bytes": 5805503,
+          "executor_run_time_ms": 581,
+          "metrics_available": true,
+          "shuffle_partitions": 4
+        },
+        {
+          "name": "E3_shuffle_partitions_8",
+          "seconds_median": 0.199,
+          "seconds_all": [
+            0.205,
+            0.181,
+            0.199
+          ],
+          "stages": 2,
+          "tasks": 12,
+          "input_bytes": 6565852,
+          "input_records": 891467,
+          "shuffle_read_bytes": 5867928,
+          "shuffle_write_bytes": 5867928,
+          "executor_run_time_ms": 588,
+          "metrics_available": true,
+          "shuffle_partitions": 8
+        },
+        {
+          "name": "E3_shuffle_partitions_16",
+          "seconds_median": 0.226,
+          "seconds_all": [
+            0.235,
+            0.226,
+            0.205
+          ],
+          "stages": 2,
+          "tasks": 20,
+          "input_bytes": 6565852,
+          "input_records": 891467,
+          "shuffle_read_bytes": 5922467,
+          "shuffle_write_bytes": 5922467,
+          "executor_run_time_ms": 569,
+          "metrics_available": true,
+          "shuffle_partitions": 16
+        },
+        {
+          "name": "E3_shuffle_partitions_32",
+          "seconds_median": 0.239,
+          "seconds_all": [
+            0.235,
+            0.239,
+            0.239
+          ],
+          "stages": 2,
+          "tasks": 36,
+          "input_bytes": 6565852,
+          "input_records": 891467,
+          "shuffle_read_bytes": 5959479,
+          "shuffle_write_bytes": 5959479,
+          "executor_run_time_ms": 662,
+          "metrics_available": true,
+          "shuffle_partitions": 32
+        },
+        {
+          "name": "E3_shuffle_partitions_64",
+          "seconds_median": 0.35,
+          "seconds_all": [
+            0.354,
+            0.35,
+            0.308
+          ],
+          "stages": 2,
+          "tasks": 68,
+          "input_bytes": 6565852,
+          "input_records": 891467,
+          "shuffle_read_bytes": 5992299,
+          "shuffle_write_bytes": 5992299,
+          "executor_run_time_ms": 814,
+          "metrics_available": true,
+          "shuffle_partitions": 64
+        },
+        {
+          "name": "E3_shuffle_partitions_200",
+          "seconds_median": 0.447,
+          "seconds_all": [
+            0.487,
+            0.447,
+            0.43
+          ],
+          "stages": 2,
+          "tasks": 204,
+          "input_bytes": 6565852,
+          "input_records": 891467,
+          "shuffle_read_bytes": 6062069,
+          "shuffle_write_bytes": 6062069,
+          "executor_run_time_ms": 907,
+          "metrics_available": true,
+          "shuffle_partitions": 200
+        },
+        {
+          "name": "E3_shuffle_partitions_800",
+          "seconds_median": 0.987,
+          "seconds_all": [
+            1.185,
+            0.987,
+            0.858
+          ],
+          "stages": 2,
+          "tasks": 804,
+          "input_bytes": 6565852,
+          "input_records": 891467,
+          "shuffle_read_bytes": 6465169,
+          "shuffle_write_bytes": 6465169,
+          "executor_run_time_ms": 1363,
+          "metrics_available": true,
+          "shuffle_partitions": 800
+        }
+      ]
+    },
+    "E4": {
+      "name": "data_skew",
+      "natural_skew": {
+        "laps_per_driver": {
+          "drivers": 258,
+          "max": 24113,
+          "median": 1738,
+          "mean": 3455.3
+        },
+        "max_over_median": 13.87,
+        "top5": [
+          {
+            "driver": "Fernando Alonso",
+            "laps": 24113
+          },
+          {
+            "driver": "Lewis Hamilton",
+            "laps": 22932
+          },
+          {
+            "driver": "Kimi R\u00e4ikk\u00f6nen",
+            "laps": 18623
+          },
+          {
+            "driver": "Michael Schumacher",
+            "laps": 16825
+          },
+          {
+            "driver": "Rubens Barrichello",
+            "laps": 16631
+          }
+        ],
+        "hash_partition_imbalance": {
+          "partitions": 16,
+          "max_rows": 96618,
+          "min_rows": 19698,
+          "mean_rows": 55716.7,
+          "max_over_mean": 1.73
+        }
+      },
+      "injected_hot_key": {
+        "driver_id": 4,
+        "driver": "Fernando Alonso",
+        "copies": 20,
+        "rows_total": 1373727,
+        "rows_hot_key": 506373,
+        "hot_key_share": 0.369
+      },
+      "question": "skewed lap_times JOIN dim_drivers (sort merge), average lap per race",
+      "variants": [
+        {
+          "name": "E4_skew_plain_sort_merge",
+          "seconds_median": 0.047,
+          "seconds_all": [
+            0.413,
+            0.047,
+            0.045
+          ],
+          "stages": 1,
+          "tasks": 16,
+          "input_bytes": 0,
+          "input_records": 0,
+          "shuffle_read_bytes": 194406,
+          "shuffle_write_bytes": 0,
+          "executor_run_time_ms": 29,
+          "metrics_available": true,
+          "partition_imbalance": {
+            "partitions": 16,
+            "max_rows": 529892,
+            "min_rows": 19698,
+            "mean_rows": 85857.9,
+            "max_over_mean": 6.17
+          }
+        },
+        {
+          "name": "E4_skew_salted",
+          "seconds_median": 0.041,
+          "seconds_all": [
+            0.441,
+            0.041,
+            0.038
+          ],
+          "stages": 1,
+          "tasks": 16,
+          "input_bytes": 0,
+          "input_records": 0,
+          "shuffle_read_bytes": 251011,
+          "shuffle_write_bytes": 0,
+          "executor_run_time_ms": 26,
+          "metrics_available": true,
+          "salts": 16,
+          "partition_imbalance": {
+            "partitions": 16,
+            "max_rows": 123913,
+            "min_rows": 44687,
+            "mean_rows": 85857.9,
+            "max_over_mean": 1.44
+          }
+        },
+        {
+          "name": "E4_skew_aqe_skew_join",
+          "seconds_median": 0.015,
+          "seconds_all": [
+            0.261,
+            0.015,
+            0.014
+          ],
+          "stages": 1,
+          "tasks": 1,
+          "input_bytes": 0,
+          "input_records": 0,
+          "shuffle_read_bytes": 76215,
+          "shuffle_write_bytes": 0,
+          "executor_run_time_ms": 2,
+          "metrics_available": true,
+          "aqe_split_skew": false,
+          "plan": "AdaptiveSparkPlan isFinalPlan=true\n+- == Final Plan ==\n   *(6) HashAggregate(keys=[race_id#0], functions=[avg(lap_ms#6L)], output=[race_id#0, avg_lap_ms#2036])\n   +- AQEShuffleRead coalesced\n      +- ShuffleQueryStage 3\n         +- Exchange hashpartitioning(race_id#0, 16), ENSURE_REQUIREMENTS, [plan_id=3743]\n            +- *(5) HashAggregate(keys=[race_id#0], functions=[partial_avg(lap_ms#6L)], output=[race_id#0, sum#2101, count#2102L])\n               +- *(5) Project [race_id#0, lap_ms#6L]\n                  +- *(5) SortMergeJoin [driver_id#1], [driver_id#1117], Inner\n                     :- *(3) Sort [driver_id#1 ASC NULLS FIRST], false, 0\n                     :  +- AQEShuffleRead coalesced\n                     :     +- ShuffleQueryStage 2\n                     :        +- Exchange hashpartitioning(driver_id#1, 16), ENSURE_REQUIREMENTS, [plan_id=3654]\n                     :           +- *(2) Filter isnotnull(driver_id#1)\n                     :              +- TableCacheQueryStage 0\n                     :                 +- InMemoryTableScan [driver_id#1, race_id#0, lap_ms#6L], [isnotnull(driver_id#1)]\n                     :                       +- InMemoryRelation [driver_id#1, race_id#0, lap#4, lap_ms#6L], StorageLevel(disk, memory, deserialized, 1 replicas)\n                     :                             +- Union\n                     :                                :- *(1) Project [driver_id#1, race_id#0, lap#4, lap_ms#6L]\n                     :                                :  +- *(1) ColumnarToRow\n                     :                                :     +- FileScan parquet [race_id#0,driver_id#1,lap#4,lap_ms#6L,year#20] Batched: true, DataFilters: [], Format: Parquet, Location: InMemoryFileIndex(1 paths)[file:/opt/project/data/lake/silver/lap_times], PartitionFilters: [], PushedFilters: [], ReadSchema: struct<race_id:int,driver_id:int,lap:int,lap_ms:bigint>\n                     :                                +- *(3) Project [driver_id#1254, race_id#1253, lap#1257, lap_ms#1259L]\n                     :                                   +- *(3) BroadcastNestedLoopJoin BuildRight, Cross\n                     :                                      :- *(3) Project [race_id#1253, driver_id#1254, lap#1257, lap_ms#1259L]\n                     :                                      :  +- *(3) Filter (isnotnull(driver_id#1254) AND (driver_id#1254 = 4))\n                     :                                      :     +- *(3) ColumnarToRow\n                "
+        }
+      ]
+    },
+    "E5": {
+      "name": "combiners",
+      "question": "Average lap time per driver (MapReduce style)",
+      "note": "groupByKey ships every value across the network. reduceByKey and aggregateByKey combine on the map side first (a combiner), so only one partial (sum, count) per key per partition is shuffled.",
+      "variants": [
+        {
+          "name": "E5_rdd_groupByKey",
+          "seconds_median": 0.358,
+          "seconds_all": [
+            0.375,
+            0.358,
+            0.329
+          ],
+          "stages": 2,
+          "tasks": 20,
+          "input_bytes": 4474685,
+          "input_records": 160,
+          "shuffle_read_bytes": 3583879,
+          "shuffle_write_bytes": 3583879,
+          "executor_run_time_ms": 1097,
+          "metrics_available": true
+        },
+        {
+          "name": "E5_rdd_reduceByKey",
+          "seconds_median": 0.356,
+          "seconds_all": [
+            0.357,
+            0.353,
+            0.356
+          ],
+          "stages": 2,
+          "tasks": 20,
+          "input_bytes": 4474685,
+          "input_records": 160,
+          "shuffle_read_bytes": 10507,
+          "shuffle_write_bytes": 10507,
+          "executor_run_time_ms": 1194,
+          "metrics_available": true
+        },
+        {
+          "name": "E5_rdd_aggregateByKey",
+          "seconds_median": 0.309,
+          "seconds_all": [
+            0.314,
+            0.309,
+            0.309
+          ],
+          "stages": 2,
+          "tasks": 20,
+          "input_bytes": 4474685,
+          "input_records": 160,
+          "shuffle_read_bytes": 10507,
+          "shuffle_write_bytes": 10507,
+          "executor_run_time_ms": 1073,
+          "metrics_available": true
+        },
+        {
+          "name": "E5_dataframe_groupBy_avg",
+          "seconds_median": 0.1,
+          "seconds_all": [
+            0.113,
+            0.1,
+            0.099
+          ],
+          "stages": 2,
+          "tasks": 20,
+          "input_bytes": 6565852,
+          "input_records": 891467,
+          "shuffle_read_bytes": 13142,
+          "shuffle_write_bytes": 13142,
+          "executor_run_time_ms": 210,
+          "metrics_available": true
+        }
+      ]
+    },
+    "E6": {
+      "name": "caching",
+      "question": "Three aggregations over the same enriched DataFrame",
+      "variants": [
+        {
+          "name": "E6_three_queries_no_cache",
+          "seconds_median": 0.565,
+          "seconds_all": [
+            0.753,
+            0.565,
+            0.465
+          ],
+          "stages": 12,
+          "tasks": 66,
+          "input_bytes": 18902118,
+          "input_records": 2680572,
+          "shuffle_read_bytes": 1309148,
+          "shuffle_write_bytes": 1309148,
+          "executor_run_time_ms": 1025,
+          "metrics_available": true
+        },
+        {
+          "name": "E6_cache_materialize",
+          "seconds_median": 0.717,
+          "seconds_all": [
+            0.717
+          ],
+          "stages": 4,
+          "tasks": 7,
+          "input_bytes": 18081467,
+          "input_records": 893524,
+          "shuffle_read_bytes": 236,
+          "shuffle_write_bytes": 236,
+          "executor_run_time_ms": 2355,
+          "metrics_available": true
+        },
+        {
+          "name": "E6_three_queries_cached",
+          "seconds_median": 0.21,
+          "seconds_all": [
+            0.36,
+            0.21,
+            0.203
+          ],
+          "stages": 6,
+          "tasks": 60,
+          "input_bytes": 57766905,
+          "input_records": 243,
+          "shuffle_read_bytes": 1309148,
+          "shuffle_write_bytes": 1309148,
+          "executor_run_time_ms": 328,
+          "metrics_available": true
+        }
+      ]
+    },
+    "E7": {
+      "name": "bucketing",
+      "question": "lap_times JOIN driver_race_pace on (race_id, driver_id), sort merge",
+      "buckets": 16,
+      "variants": [
+        {
+          "name": "E7_join_not_bucketed",
+          "seconds_median": 0.191,
+          "seconds_all": [
+            0.264,
+            0.186,
+            0.191
+          ],
+          "stages": 3,
+          "tasks": 21,
+          "input_bytes": 7136970,
+          "input_records": 907604,
+          "shuffle_read_bytes": 8582022,
+          "shuffle_write_bytes": 8582022,
+          "executor_run_time_ms": 494,
+          "metrics_available": true,
+          "exchanges": 2,
+          "plan": "*(5) Project [race_id#0, driver_id#1, lap#4, lap_ms#6L, median_lap_ms#8830L, (lap_ms#6L - median_lap_ms#8830L) AS delta_ms#8882L]\n+- *(5) SortMergeJoin [race_id#0, driver_id#1], [race_id#8825, driver_id#8827], Inner\n   :- *(2) Sort [race_id#0 ASC NULLS FIRST, driver_id#1 ASC NULLS FIRST], false, 0\n   :  +- Exchange hashpartitioning(race_id#0, driver_id#1, 16), ENSURE_REQUIREMENTS, [plan_id=5749]\n   :     +- *(1) Project [race_id#0, driver_id#1, lap#4, lap_ms#6L]\n   :        +- *(1) Filter (isnotnull(race_id#0) AND isnotnull(driver_id#1))\n   :           +- *(1) ColumnarToRow\n   :              +- FileScan parquet [race_id#0,driver_id#1,lap#4,lap_ms#6L,year#20] Batched: true, DataFilters: [isnotnull(race_id#0), isnotnull(driver_id#1)], Format: Parquet, Location: InMemoryFileIndex(1 paths)[file:/opt/project/data/lake/silver/lap_times], PartitionFilters: [], PushedFilters: [IsNotNull(race_id), IsNotNull(driver_id)], ReadSchema: struct<race_id:int,driver_id:int,lap:int,lap_ms:bigint>\n   +- *(4) Sort [race_id#8825 ASC NULLS FIRST, driver_id#8827 ASC NULLS FIRST], false, 0\n      +- Exchange hashpartitioning(race_id#8825, driver_id#8827, 16), ENSURE_REQUIREMENTS, [plan_id=5758]\n         +- *(3) Filter (isnotnull(race_id#8825) AND isnotnull(driver_id#8827))\n            +- *(3) ColumnarToRow\n               +- FileScan parquet [race_id#8825,driver_id#8827,median_lap_ms#8830L] Batched: true, DataFilters: [isnotnull(race_id#8825), isnotnull(driver_id#8827)], Format: Parquet, Location: InMemoryFileIndex(1 paths)[file:/opt/project/data/lake/gold/driver_race_pace], PartitionFilters: [], PushedFilters: [IsNotNull(race_id), IsNotNull(driver_id)], ReadSchema: struct<race_id:int,driver_id:int,median_lap_ms:bigint>\n"
+        },
+        {
+          "name": "E7_join_bucketed",
+          "seconds_median": 0.159,
+          "seconds_all": [
+            0.212,
+            0.149,
+            0.159
+          ],
+          "stages": 1,
+          "tasks": 16,
+          "input_bytes": 4524132,
+          "input_records": 907604,
+          "shuffle_read_bytes": 0,
+          "shuffle_write_bytes": 0,
+          "executor_run_time_ms": 498,
+          "metrics_available": true,
+          "exchanges": 0,
+          "plan": "*(3) Project [race_id#8889, driver_id#8890, lap#8891, lap_ms#8892L, median_lap_ms#8899L, (lap_ms#8892L - median_lap_ms#8899L) AS delta_ms#8910L]\n+- *(3) SortMergeJoin [race_id#8889, driver_id#8890], [race_id#8897, driver_id#8898], Inner\n   :- *(1) Sort [race_id#8889 ASC NULLS FIRST, driver_id#8890 ASC NULLS FIRST], false, 0\n   :  +- *(1) Filter (isnotnull(race_id#8889) AND isnotnull(driver_id#8890))\n   :     +- *(1) ColumnarToRow\n   :        +- FileScan parquet spark_catalog.default.laps_bucketed[race_id#8889,driver_id#8890,lap#8891,lap_ms#8892L] Batched: true, Bucketed: true, DataFilters: [isnotnull(race_id#8889), isnotnull(driver_id#8890)], Format: Parquet, Location: InMemoryFileIndex(1 paths)[file:/opt/project/data/lake/warehouse/laps_bucketed], PartitionFilters: [], PushedFilters: [IsNotNull(race_id), IsNotNull(driver_id)], ReadSchema: struct<race_id:int,driver_id:int,lap:int,lap_ms:bigint>, SelectedBucketsCount: 16 out of 16\n   +- *(2) Sort [race_id#8897 ASC NULLS FIRST, driver_id#8898 ASC NULLS FIRST], false, 0\n      +- *(2) Filter (isnotnull(race_id#8897) AND isnotnull(driver_id#8898))\n         +- *(2) ColumnarToRow\n            +- FileScan parquet spark_catalog.default.pace_bucketed[race_id#8897,driver_id#8898,median_lap_ms#8899L] Batched: true, Bucketed: true, DataFilters: [isnotnull(race_id#8897), isnotnull(driver_id#8898)], Format: Parquet, Location: InMemoryFileIndex(1 paths)[file:/opt/project/data/lake/warehouse/pace_bucketed], PartitionFilters: [], PushedFilters: [IsNotNull(race_id), IsNotNull(driver_id)], ReadSchema: struct<race_id:int,driver_id:int,median_lap_ms:bigint>, SelectedBucketsCount: 16 out of 16\n"
+        }
+      ]
+    }
+  }
+}

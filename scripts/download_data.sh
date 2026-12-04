@@ -3,7 +3,8 @@
 # https://www.kaggle.com/datasets/rohanrao/formula-1-world-championship-1950-2020
 # License: CC0 Public Domain. Source data compiled from the Ergast API.
 #
-# Needs the Kaggle CLI and an API token:
+# Without the Kaggle CLI and token it downloads the same tables from the
+# GitHub mirror TracingInsights/RaceData instead. To use Kaggle:
 #   pip install kaggle
 #   Kaggle website > Settings > API > Create New Token  (saves kaggle.json)
 #   put it at ~/.kaggle/kaggle.json  (chmod 600)
@@ -14,15 +15,19 @@ cd "$(dirname "$0")/.."
 DEST="data/raw"
 mkdir -p "$DEST"
 
-if ! command -v kaggle >/dev/null 2>&1; then
-  echo "Kaggle CLI not found. Install with: pip install kaggle"
-  echo "Or download manually from the Kaggle page and unzip into $DEST"
-  exit 1
+REQUIRED="circuits constructors drivers races results lap_times pit_stops status"
+MIRROR="https://raw.githubusercontent.com/TracingInsights/RaceData/main/data"
+
+if command -v kaggle >/dev/null 2>&1 && [ -f "$HOME/.kaggle/kaggle.json" ]; then
+  kaggle datasets download -d rohanrao/formula-1-world-championship-1950-2020 -p "$DEST" --unzip --force
+else
+  # Same Ergast tables, same CSV layout, CC0. No account needed.
+  echo "Kaggle CLI or token not found, downloading from the GitHub mirror (TracingInsights/RaceData)"
+  for t in $REQUIRED; do
+    curl -sSfL -o "$DEST/$t.csv" "$MIRROR/$t.csv"
+  done
 fi
 
-kaggle datasets download -d rohanrao/formula-1-world-championship-1950-2020 -p "$DEST" --unzip --force
-
-REQUIRED="circuits constructors drivers races results lap_times pit_stops status"
 for t in $REQUIRED; do
   if [ ! -f "$DEST/$t.csv" ]; then
     echo "Missing $DEST/$t.csv after download"; exit 1

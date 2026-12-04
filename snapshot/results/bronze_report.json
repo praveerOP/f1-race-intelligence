@@ -1,0 +1,84 @@
+{
+  "circuits": {
+    "rows": 78,
+    "cast_failures": {
+      "circuitId": 0,
+      "lat": 0,
+      "lng": 0
+    },
+    "raw_csv_bytes": 10206
+  },
+  "constructors": {
+    "rows": 214,
+    "cast_failures": {
+      "constructorId": 0
+    },
+    "raw_csv_bytes": 17648
+  },
+  "drivers": {
+    "rows": 885,
+    "cast_failures": {
+      "driverId": 0,
+      "number": 0,
+      "dob": 0
+    },
+    "raw_csv_bytes": 96740
+  },
+  "races": {
+    "rows": 1172,
+    "cast_failures": {
+      "raceId": 0,
+      "year": 0,
+      "round": 0,
+      "circuitId": 0,
+      "date": 0
+    },
+    "raw_csv_bytes": 173330
+  },
+  "status": {
+    "rows": 143,
+    "cast_failures": {
+      "statusId": 0
+    },
+    "raw_csv_bytes": 2205
+  },
+  "results": {
+    "rows": 27722,
+    "cast_failures": {
+      "resultId": 0,
+      "raceId": 0,
+      "driverId": 0,
+      "constructorId": 0,
+      "grid": 0,
+      "position": 0,
+      "positionOrder": 0,
+      "points": 0,
+      "laps": 0,
+      "milliseconds": 0,
+      "statusId": 0
+    },
+    "raw_csv_bytes": 1682308
+  },
+  "lap_times": {
+    "rows": 891467,
+    "cast_failures": {
+      "raceId": 0,
+      "driverId": 0,
+      "lap": 0,
+      "position": 0,
+      "milliseconds": 0
+    },
+    "raw_csv_bytes": 25037135
+  },
+  "pit_stops": {
+    "rows": 23014,
+    "cast_failures": {
+      "raceId": 0,
+      "driverId": 0,
+      "stop": 0,
+      "lap": 0,
+      "milliseconds": 0
+    },
+    "raw_csv_bytes": 791242
+  }
+}

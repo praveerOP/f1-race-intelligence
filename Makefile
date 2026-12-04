@@ -1,5 +1,5 @@
 # F1 Race Intelligence: shortcuts. Run `make help` for the list.
-.PHONY: help up down build data sample smoke bronze silver gold ml experiments pipeline scaling figures dashboard stream-up stream-job stream-producer clean-lake logs
+.PHONY: help up down build data sample smoke bronze silver gold ml experiments pipeline scaling figures dashboard stream-up stream-job stream-producer snapshot clean-lake logs
 
 help:
 	@grep -E '^[a-zA-Z_-]+:.*?## ' Makefile | sed 's/:.*## /\t/'
@@ -53,6 +53,9 @@ figures: ## build report figures from results/
 dashboard: ## start the Streamlit dashboard on http://localhost:8501
 	docker compose up -d --build dashboard
 	@echo "Dashboard: http://localhost:8501"
+
+snapshot: ## copy gold tables + results into snapshot/ for the hosted dashboard
+	bash scripts/make_snapshot.sh
 
 stream-up: ## stretch: start Kafka
 	docker compose --profile streaming up -d kafka

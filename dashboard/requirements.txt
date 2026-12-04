@@ -1,0 +1,6 @@
+# Dashboard only (used by Streamlit Community Cloud, which reads the
+# requirements file next to the app). Spark is not needed to view results.
+streamlit>=1.36,<2
+pandas>=2.2,<3
+pyarrow>=15
+matplotlib>=3.8
