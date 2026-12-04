@@ -2,6 +2,9 @@
 
 **Distributed Formula 1 analytics on Apache Spark.** 77 seasons of F1 data (1950 to 2026, 891,000 laps) go into a bronze, silver and gold Parquet data lake on a multi-node Spark cluster. The pipeline produces race pace, tyre degradation, pit stop and strategy analytics, trains a Spark MLlib model, and measures how data distribution techniques (partitioning, join strategies, combiners, skew handling, bucketing, caching, scale-out) change performance.
 
+**[Live demo: praveer-f1-race-intelligence.streamlit.app](https://praveer-f1-race-intelligence.streamlit.app)**
+
+[![Open in Streamlit](https://static.streamlit.io/badges/streamlit_badge_black_white.svg)](https://praveer-f1-race-intelligence.streamlit.app)
 [![Spark pipeline smoke test](https://github.com/praveerOP/f1-race-intelligence/actions/workflows/smoke.yml/badge.svg)](https://github.com/praveerOP/f1-race-intelligence/actions/workflows/smoke.yml)
 ![Apache Spark](https://img.shields.io/badge/Apache%20Spark-3.5.8-E25A1C?logo=apachespark&logoColor=white)
 ![Python](https://img.shields.io/badge/Python-3-3776AB?logo=python&logoColor=white)
@@ -84,7 +87,7 @@ The dashboard runs without Spark from a committed snapshot of the pipeline outpu
 make snapshot   # copies data/lake/gold, recent silver laps and results/ into snapshot/
 ```
 
-To deploy it on [Streamlit Community Cloud](https://share.streamlit.io), create an app from this repo with main file `dashboard/app.py`. It installs `dashboard/requirements.txt`, which needs no Spark.
+Live at https://praveer-f1-race-intelligence.streamlit.app (redeploys on every push to main). To deploy your own copy on [Streamlit Community Cloud](https://share.streamlit.io), create an app from this repo with main file `dashboard/app.py`. It installs `dashboard/requirements.txt`, which needs no Spark.
 
 ---
 
