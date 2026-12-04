@@ -1,0 +1,11 @@
+# Only needed to run jobs WITHOUT Docker (local mode, Java 17 required):
+#   pip install -r requirements.txt
+#   export PYTHONPATH=src
+#   python jobs/01_ingest_bronze.py   (PySpark falls back to local[*])
+pyspark==3.5.8
+numpy==1.26.4
+pandas==2.2.2
+pyarrow==15.0.2
+streamlit>=1.36,<2
+matplotlib>=3.8
+kafka-python==2.0.2

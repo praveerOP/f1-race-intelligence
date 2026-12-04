@@ -1,0 +1,123 @@
+# F1 Race Intelligence: local Spark standalone cluster
+# 1 master + 2 workers (2 cores, 2 GB each). The project folder is mounted at
+# /opt/project in every container so the driver and all executors see the same
+# data lake path. Kafka is only started with:  docker compose --profile streaming up -d
+
+x-spark-common: &spark-common
+  build:
+    context: .
+    dockerfile: docker/spark/Dockerfile
+  image: f1-spark:3.5.8
+  user: root
+  volumes:
+    - ./:/opt/project
+  environment:
+    PYTHONPATH: /opt/project/src
+    PROJECT_ROOT: /opt/project
+    LAKE_PATH: ${LAKE_PATH:-/opt/project/data/lake}
+    RAW_PATH: ${RAW_PATH:-/opt/project/data/raw}
+    SHUFFLE_PARTITIONS: ${SHUFFLE_PARTITIONS:-16}
+    AWS_ACCESS_KEY_ID: ${AWS_ACCESS_KEY_ID:-}
+    AWS_SECRET_ACCESS_KEY: ${AWS_SECRET_ACCESS_KEY:-}
+    AWS_DEFAULT_REGION: ${AWS_DEFAULT_REGION:-us-east-1}
+
+services:
+  spark-master:
+    <<: *spark-common
+    container_name: f1-spark-master
+    hostname: spark-master
+    command: ["/opt/spark/bin/spark-class", "org.apache.spark.deploy.master.Master"]
+    environment:
+      PYTHONPATH: /opt/project/src
+      PROJECT_ROOT: /opt/project
+      LAKE_PATH: ${LAKE_PATH:-/opt/project/data/lake}
+      RAW_PATH: ${RAW_PATH:-/opt/project/data/raw}
+      SHUFFLE_PARTITIONS: ${SHUFFLE_PARTITIONS:-16}
+      AWS_ACCESS_KEY_ID: ${AWS_ACCESS_KEY_ID:-}
+      AWS_SECRET_ACCESS_KEY: ${AWS_SECRET_ACCESS_KEY:-}
+      AWS_DEFAULT_REGION: ${AWS_DEFAULT_REGION:-us-east-1}
+      SPARK_MASTER_HOST: spark-master
+      SPARK_MASTER_PORT: "7077"
+      SPARK_MASTER_WEBUI_PORT: "8080"
+    ports:
+      - "8080:8080"   # master UI
+      - "7077:7077"   # master RPC
+      - "4040:4040"   # driver UI (jobs run from this container)
+
+  spark-worker-1:
+    <<: *spark-common
+    container_name: f1-spark-worker-1
+    hostname: spark-worker-1
+    depends_on: [spark-master]
+    command: ["/opt/spark/bin/spark-class", "org.apache.spark.deploy.worker.Worker", "spark://spark-master:7077"]
+    environment:
+      PYTHONPATH: /opt/project/src
+      PROJECT_ROOT: /opt/project
+      LAKE_PATH: ${LAKE_PATH:-/opt/project/data/lake}
+      RAW_PATH: ${RAW_PATH:-/opt/project/data/raw}
+      AWS_ACCESS_KEY_ID: ${AWS_ACCESS_KEY_ID:-}
+      AWS_SECRET_ACCESS_KEY: ${AWS_SECRET_ACCESS_KEY:-}
+      AWS_DEFAULT_REGION: ${AWS_DEFAULT_REGION:-us-east-1}
+      SPARK_WORKER_CORES: ${WORKER_CORES:-2}
+      SPARK_WORKER_MEMORY: ${WORKER_MEMORY:-2g}
+      SPARK_WORKER_WEBUI_PORT: "8081"
+    ports:
+      - "8081:8081"
+
+  spark-worker-2:
+    <<: *spark-common
+    container_name: f1-spark-worker-2
+    hostname: spark-worker-2
+    depends_on: [spark-master]
+    command: ["/opt/spark/bin/spark-class", "org.apache.spark.deploy.worker.Worker", "spark://spark-master:7077"]
+    environment:
+      PYTHONPATH: /opt/project/src
+      PROJECT_ROOT: /opt/project
+      LAKE_PATH: ${LAKE_PATH:-/opt/project/data/lake}
+      RAW_PATH: ${RAW_PATH:-/opt/project/data/raw}
+      AWS_ACCESS_KEY_ID: ${AWS_ACCESS_KEY_ID:-}
+      AWS_SECRET_ACCESS_KEY: ${AWS_SECRET_ACCESS_KEY:-}
+      AWS_DEFAULT_REGION: ${AWS_DEFAULT_REGION:-us-east-1}
+      SPARK_WORKER_CORES: ${WORKER_CORES:-2}
+      SPARK_WORKER_MEMORY: ${WORKER_MEMORY:-2g}
+      SPARK_WORKER_WEBUI_PORT: "8081"
+    ports:
+      - "8082:8081"
+
+  dashboard:
+    build:
+      context: .
+      dockerfile: docker/dashboard/Dockerfile
+    image: f1-dashboard:latest
+    container_name: f1-dashboard
+    volumes:
+      - ./:/opt/project
+    working_dir: /opt/project
+    environment:
+      PROJECT_ROOT: /opt/project
+      LAKE_PATH: /opt/project/data/lake
+    ports:
+      - "8501:8501"
+    command: ["streamlit", "run", "dashboard/app.py", "--server.port=8501", "--server.address=0.0.0.0"]
+
+  # ---------------- stretch goal: streaming ----------------
+  kafka:
+    image: apache/kafka:3.8.0
+    container_name: f1-kafka
+    hostname: kafka
+    profiles: ["streaming"]
+    environment:
+      KAFKA_NODE_ID: 1
+      KAFKA_PROCESS_ROLES: broker,controller
+      KAFKA_LISTENERS: PLAINTEXT://0.0.0.0:9092,CONTROLLER://0.0.0.0:9093
+      KAFKA_ADVERTISED_LISTENERS: PLAINTEXT://kafka:9092
+      KAFKA_CONTROLLER_LISTENER_NAMES: CONTROLLER
+      KAFKA_LISTENER_SECURITY_PROTOCOL_MAP: CONTROLLER:PLAINTEXT,PLAINTEXT:PLAINTEXT
+      KAFKA_CONTROLLER_QUORUM_VOTERS: 1@kafka:9093
+      KAFKA_OFFSETS_TOPIC_REPLICATION_FACTOR: 1
+      KAFKA_TRANSACTION_STATE_LOG_REPLICATION_FACTOR: 1
+      KAFKA_TRANSACTION_STATE_LOG_MIN_ISR: 1
+      KAFKA_GROUP_INITIAL_REBALANCE_DELAY_MS: 0
+      KAFKA_NUM_PARTITIONS: 6
+    ports:
+      - "9092:9092"

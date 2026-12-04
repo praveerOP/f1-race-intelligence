@@ -1,0 +1,17 @@
+data/raw/*
+!data/raw/.gitkeep
+data/lake/
+data/sample_raw/
+results/*
+!results/.gitkeep
+.env
+__pycache__/
+*.pyc
+spark-warehouse/
+metastore_db/
+derby.log
+.ivy2/
+data/lake_sample/
+results_sample/
+.DS_Store
+.venv/
