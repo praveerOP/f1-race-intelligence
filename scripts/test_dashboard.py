@@ -19,4 +19,12 @@ for page in pages:
     status = "FAIL" if errors else ("EMPTY" if infos else "ok")
     print(f"{status:5} {page}" + (f"  {errors or infos}" if status != "ok" else ""))
     failed |= bool(errors or infos)
-sys.exit(1 if failed else 0)
+
+# The assistant without an API key must still find the right race.
+at.session_state["chat"] = []
+at.sidebar.radio[0].set_value("Ask the race engineer").run()
+at.chat_input[0].set_value("Who won the 2021 Abu Dhabi Grand Prix?").run()
+answer = " ".join(m.value for m in at.markdown)
+ok = not at.exception and "Winner: Max Verstappen" in answer
+print(f"{'ok' if ok else 'FAIL':5} assistant search mode" + ("" if ok else f"  {[e.value for e in at.exception]} {answer[:200]}"))
+sys.exit(1 if failed or not ok else 0)

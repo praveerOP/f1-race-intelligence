@@ -7,6 +7,7 @@ What:  Builds the tables the dashboard and the report read:
          pit_stop_summary       pit lane time per team per season
          strategy_by_circuit    1 stop vs 2 stop vs 3 stop outcomes per circuit
          driver_season_summary  points, wins, podiums and pace per season
+         race_results           finishing order of every race, with names
 How:   Distributed groupBy aggregations (map side partial aggregation, then a
        hash shuffle), approximate percentiles (Greenwald Khanna sketches that
        merge across partitions), window functions partitioned by race, and
@@ -154,6 +155,20 @@ def driver_season_summary(results, pace, drivers):
     )
 
 
+def race_results(results, drivers, constructors, races, circuits):
+    """One row per driver per race with names, for SQL questions and the RAG corpus."""
+    return (
+        results.drop("year", "circuit_id", "result_id", "status_id")
+        .join(F.broadcast(races), "race_id")
+        .join(F.broadcast(circuits.select("circuit_id", "circuit_name", "country")), "circuit_id")
+        .join(F.broadcast(drivers.select("driver_id", "driver_code", "driver_name")), "driver_id")
+        .join(F.broadcast(constructors.select("constructor_id", "constructor_name")), "constructor_id")
+        .select("race_id", "year", "round", "race_name", "race_date", "circuit_id", "circuit_name", "country",
+                "driver_id", "driver_code", "driver_name", "constructor_id", "constructor_name", "grid",
+                "finish_position", "position_order", "points", "laps_completed", "race_time_ms", "status")
+    )
+
+
 def main():
     spark = get_spark("f1-03-build-gold")
 
@@ -186,6 +201,8 @@ def main():
     write("pit_stop_summary", pit_stop_summary(pit_stops, results, constructors))
     write("strategy_by_circuit", strategy_by_circuit(results, pit_stops, circuits))
     write("driver_season_summary", driver_season_summary(results, pace, drivers))
+
+    write("race_results", race_results(results, drivers, constructors, races, circuits))
 
     save_json("gold_report", report)
     spark.stop()

@@ -16,5 +16,8 @@
   },
   "driver_season_summary": {
     "rows": 3257
+  },
+  "race_results": {
+    "rows": 27631
   }
 }

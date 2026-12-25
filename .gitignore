@@ -15,3 +15,6 @@ data/lake_sample/
 results_sample/
 .DS_Store
 .venv/
+.cache/
+.pytest_cache/
+.streamlit/secrets.toml

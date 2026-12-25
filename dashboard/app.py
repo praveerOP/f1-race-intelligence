@@ -9,6 +9,7 @@ When:  After the pipeline has run.  make dashboard  ->  http://localhost:8501
 """
 import json
 import os
+import sys
 
 import pandas as pd
 import streamlit as st
@@ -23,6 +24,8 @@ _LOCAL_RESULTS = os.path.join(ROOT, "results")
 LAKE = _LOCAL_LAKE if os.path.isdir(os.path.join(_LOCAL_LAKE, "gold")) else os.path.join(SNAPSHOT, "lake")
 RESULTS = (_LOCAL_RESULTS if os.path.exists(os.path.join(_LOCAL_RESULTS, "bronze_report.json"))
            else os.path.join(SNAPSHOT, "results"))
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
 st.set_page_config(page_title="F1 Race Intelligence", layout="wide")
 
@@ -68,7 +71,7 @@ def missing(what):
 
 def page_overview():
     st.title("F1 Race Intelligence")
-    st.write("A distributed F1 analytics pipeline on Apache Spark. Raw Kaggle CSVs are "
+    st.write("A distributed F1 analytics pipeline on Apache Spark. Raw Ergast CSVs are "
              "ingested into a bronze, silver and gold Parquet data lake, analysed with "
              "distributed aggregations, used to train a Spark MLlib model, and used to "
              "measure data distribution techniques.")
@@ -231,8 +234,14 @@ def page_experiments():
                 st.image(p)
 
 
+def page_assistant():
+    import assistant  # loaded on demand: the other pages do not need the AI libraries
+    assistant.page(results_json)
+
+
 PAGES = {
     "Overview": page_overview,
+    "Ask the race engineer": page_assistant,
     "Race pace": page_pace,
     "Tyre degradation": page_degradation,
     "Pit stops": page_pits,

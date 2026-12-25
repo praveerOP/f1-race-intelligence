@@ -22,6 +22,29 @@ jobs:
       - run: pip install -r dashboard/requirements.txt
       - run: python scripts/test_dashboard.py
 
+  ai:
+    # Unit tests (SQL sandbox, agent loop against a scripted API, MCP server)
+    # and the retrieval quality gate. Needs no API key.
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      PYTHONPATH: src
+      FASTEMBED_CACHE_PATH: ${{ github.workspace }}/.cache/fastembed
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: pip
+          cache-dependency-path: "**/requirements*.txt"
+      - uses: actions/cache@v4
+        with:
+          path: .cache/fastembed
+          key: fastembed-${{ hashFiles('src/f1/ai/corpus.py', 'src/f1/ai/retrieval.py') }}
+      - run: pip install -r requirements-ai.txt
+      - run: python -m pytest -q tests
+      - run: python eval/run_retrieval_eval.py --min-recall 0.85
+
   smoke:
     runs-on: ubuntu-latest
     timeout-minutes: 30
@@ -48,6 +71,7 @@ jobs:
         run: |
           test -f results_sample/bronze_report.json
           test -f results_sample/ml_metrics.json
+          test -f results_sample/rag_report.json
           test -f results_sample/experiments.json
           ls data/lake_sample/gold
 

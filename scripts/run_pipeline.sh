@@ -20,6 +20,7 @@ fi
 bash scripts/submit.sh 01_ingest_bronze.py
 bash scripts/submit.sh 02_build_silver.py
 bash scripts/submit.sh 03_build_gold.py
+bash scripts/submit.sh 07_build_rag_corpus.py
 bash scripts/submit.sh 04_train_model.py
 bash scripts/submit.sh 05_experiments.py --repeats "${REPEATS:-3}"
 

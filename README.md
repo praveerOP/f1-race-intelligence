@@ -1,6 +1,6 @@
 # F1 Race Intelligence
 
-**Distributed Formula 1 analytics on Apache Spark.** 77 seasons of F1 data (1950 to 2026, 891,000 laps) go into a bronze, silver and gold Parquet data lake on a multi-node Spark cluster. The pipeline produces race pace, tyre degradation, pit stop and strategy analytics, trains a Spark MLlib model, and measures how data distribution techniques (partitioning, join strategies, combiners, skew handling, bucketing, caching, scale-out) change performance.
+**Distributed Formula 1 analytics on Apache Spark.** 77 seasons of race results and 45 seasons of lap times (891,000 laps, 1982 to 2026) go into a bronze, silver and gold Parquet data lake on a multi-node Spark cluster. The pipeline produces race pace, tyre degradation, pit stop and strategy analytics, trains a Spark MLlib model, and measures how data distribution techniques (partitioning, join strategies, combiners, skew handling, bucketing, caching, scale-out) change performance.
 
 **[Live demo: praveer-f1-race-intelligence.streamlit.app](https://praveer-f1-race-intelligence.streamlit.app)**
 
@@ -22,6 +22,9 @@ Course project for CS-GY 6513 Big Data (NYU Tandon, Fall 2026)
 - **7 controlled distribution experiments:** partition pruning, broadcast vs sort-merge vs shuffle-hash joins, shuffle partition tuning, skew (salting and AQE), map-side combiners, caching and bucketing. Each records the median time plus Spark stage metrics.
 - **Scaling study:** strong scaling and data-size scaling on 1, 2 and 4 executor cores.
 - **Distributed ML:** a Spark MLlib gradient-boosted trees model for lap pace and tyre degradation, compared with a baseline.
+- **RAG race engineer:** ask questions in plain language. A Claude agent chooses between hybrid search over 5,353 generated race reports and guarded SQL on the gold tables, and cites its sources. Embeddings are computed in parallel inside the Spark executors.
+- **Measured retrieval:** on held-out questions, hybrid search with a reranker puts a right document first 80% of the time, against 44% for keyword search.
+- **MCP server:** the same two tools work in Claude Desktop, Claude Code, Cursor or any other MCP client.
 - **Interactive dashboard:** a Streamlit app covering race pace, tyre degradation, pit stops, strategy, the ML model and the experiment results.
 - **Streaming (stretch):** live lap replay through Kafka into Spark Structured Streaming.
 
@@ -31,9 +34,10 @@ Course project for CS-GY 6513 Big Data (NYU Tandon, Fall 2026)
 |---|---|
 | Processing | Apache Spark 3.5.8 (PySpark, Spark SQL, DataFrames), Java 17 |
 | Machine learning | Spark MLlib (GBTRegressor, Pipelines, TrainValidationSplit) |
+| GenAI | Claude (Anthropic SDK tool runner), RAG, bge-small embeddings and MiniLM reranker (ONNX, local), BM25, Model Context Protocol |
 | Storage | Apache Parquet data lake, partitioned and bucketed tables, optional Amazon S3 (`s3a://`) |
 | Streaming (stretch) | Apache Kafka 3.8 (KRaft), Spark Structured Streaming, kafka-python |
-| Analysis and visuals | pandas, NumPy, PyArrow, Matplotlib, Streamlit |
+| Analysis and visuals | DuckDB, pandas, NumPy, PyArrow, Matplotlib, Streamlit |
 | Infrastructure | Docker, Docker Compose, Make, Bash |
 | Data | Ergast Formula 1 tables, 1950 to 2026 (Kaggle dataset or its GitHub mirror, CC0) |
 | CI and hosting | GitHub Actions, Streamlit Community Cloud |
@@ -79,6 +83,34 @@ Measured on the Docker cluster (2 workers, 4 executor cores) with the full datas
 
 Full numbers, physical plans and figures: `results/experiments.json`, `results/scaling.csv` and `results/figures/`. A copy is committed in [`snapshot/results`](snapshot/results).
 
+## Race engineer assistant (RAG and agent)
+
+```mermaid
+flowchart LR
+    G[(gold + silver)] -->|07 render text,<br/>embed in executors| D[(rag_documents<br/>5,353 docs)]
+    Q[Question] --> A{Claude agent}
+    A -->|search_race_knowledge| H[BM25 + vectors<br/>rank fusion<br/>cross-encoder rerank]
+    D --> H --> A
+    A -->|query_gold_tables| SQL[DuckDB<br/>read-only sandbox]
+    G --> SQL --> A
+    A --> R[Answer with<br/>checked citations]
+    M[Any MCP client] -.-> H
+    M -.-> SQL
+```
+
+Retrieval quality on 45 held-out questions (`make eval-retrieval`, no API key needed):
+
+| Pipeline | hit@1 | hit@5 | MRR@10 |
+|---|---|---|---|
+| BM25 keywords | 0.44 | 0.64 | 0.55 |
+| Dense vectors | 0.56 | 0.78 | 0.66 |
+| Hybrid (rank fusion) | 0.62 | 0.82 | 0.71 |
+| **Hybrid + rerank** | **0.80** | **0.93** | **0.86** |
+
+With 45 questions the uncertainty is real: the 95% interval for the best hit@5 is 0.84 to 1.00.
+
+Without an API key the page works as a semantic search engine. Design decisions, security model, evaluation and MCP setup are in [docs/ai-assistant.md](docs/ai-assistant.md).
+
 ## Hosted dashboard
 
 The dashboard runs without Spark from a committed snapshot of the pipeline outputs (`snapshot/`: all gold tables, results and figures, plus lap-by-lap data from 2018 on). To refresh it after a new pipeline run:
@@ -101,8 +133,8 @@ Tables we use:
 
 | File | Rows (approx.) | Content | Role |
 |---|---|---|---|
-| lap_times.csv | ~891,000 | every lap of every driver since 1996 | main fact table |
-| pit_stops.csv | ~23,000 | every pit stop since 2011 | fact |
+| lap_times.csv | ~891,000 | every lap of every driver since 1982 (since 1996 in the Kaggle version) | main fact table |
+| pit_stops.csv | ~23,000 | pit stops since 1994 (since 2011 in the Kaggle version) | fact |
 | results.csv | ~28,000 | final result of every driver in every race | fact |
 | races.csv | ~1,170 | race, season, round, circuit, date | dimension |
 | drivers.csv | ~885 | driver names and codes | dimension |
@@ -158,7 +190,7 @@ data/lake/
 ├── silver/
 │   ├── dim_races/ dim_drivers/ dim_constructors/ dim_circuits/
 │   ├── fact_results/ fact_pit_stops/
-│   └── lap_times/year=1996/ ... year=2024/     one folder per season
+│   └── lap_times/year=1982/ ... year=2026/     one folder per season
 ├── gold/
 │   ├── driver_race_pace/  stint_degradation/  circuit_degradation/
 │   ├── pit_stop_summary/  strategy_by_circuit/  driver_season_summary/
@@ -222,6 +254,7 @@ Run order is the number in the job name. "When" says when you run it or when it 
 | `04_train_model.py` | Trains a GBT regressor that predicts lap pace from tyre age, stint, race progress, grid, season, circuit and team. Saves model, test predictions, degradation curves and metrics | Spark MLlib Pipeline (StringIndexer, VectorAssembler, GBTRegressor). Train on seasons up to 2022, test on 2023 onwards. Compared with a mean baseline. `--tune` adds TrainValidationSplit with parallelism 2 | After 02 |
 | `05_experiments.py` | Runs experiments E1 to E7 and saves `results/experiments.json` | AQE off and auto broadcast off so plans are exactly what each variant asks for. Each variant runs `--repeats` times. Use `--only E1,E4` to rerun some | After 03 |
 | `06_scaling_job.py` | Builds a scaled copy (xN) of lap_times once, then times the core workload and appends a row to `results/scaling.csv` | Replication is a distributed crossJoin with a broadcast range. Generation time is not counted | After 02, through `scripts/run_scaling.sh` |
+| `07_build_rag_corpus.py` | Renders race, season and circuit reports and embeds them. Unchanged documents keep their vector | `collect_list` per race, `mapInPandas` runs the embedding model inside the executors | After 03 |
 
 ### Shared library (`src/f1/`)
 
@@ -265,7 +298,6 @@ Run order is the number in the job name. "When" says when you run it or when it 
 |---|---|---|---|
 | `streaming/producer.py` | Replays one race into Kafka topic `f1.laps` at N times real speed | Topic has 6 partitions, messages keyed by driver_id so each driver stays ordered in one partition | Only if time permits |
 | `streaming/stream_job.py` | Structured Streaming job with rolling 5 minute pace windows per driver and live messages per partition | Each Kafka partition is one Spark task. Watermark of 2 minutes lets Spark drop old state and append results to Parquet | Run before the producer |
-| `rag/README.md` | Plan for a small RAG assistant over gold reports | Not built | Last, if at all |
 
 ---
 
@@ -372,7 +404,8 @@ Results to quote are in `results/experiments.json` (with plans), `results/scalin
 ## Limitations
 
 * Tyre compound is not in the Ergast data, so degradation is per stint, not per compound.
-* Pit stop data starts in 2011, so stints and strategy cover 2011 onwards. Lap pace covers 1996 onwards.
+* Stints, tyre degradation and strategy cover 2011 onwards, where pit stop data is complete. Lap pace covers 1982 onwards.
+* The assistant only knows this dataset. It has no tyre compounds, weather, telemetry or qualifying times, and points exclude sprint races.
 * Pit stop time in the data is pit lane time, not the stationary time shown on TV.
 * The fuel correction (55 ms per lap) is a common rule of thumb, not a measured value per car.
 * Scaled datasets are replicas with a small random jitter. They test the system, not F1 insight.

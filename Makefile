@@ -1,5 +1,5 @@
 # F1 Race Intelligence: shortcuts. Run `make help` for the list.
-.PHONY: help up down build data sample smoke bronze silver gold ml experiments pipeline scaling figures dashboard stream-up stream-job stream-producer snapshot clean-lake logs
+.PHONY: help up down build data sample smoke bronze silver gold ml experiments pipeline scaling figures dashboard stream-up stream-job stream-producer snapshot rag eval-retrieval eval-agent mcp test clean-lake logs
 
 help:
 	@grep -E '^[a-zA-Z_-]+:.*?## ' Makefile | sed 's/:.*## /\t/'
@@ -38,10 +38,13 @@ gold: ## stage 3 silver -> gold analytics
 ml: ## stage 4 train the MLlib model
 	bash scripts/submit.sh 04_train_model.py
 
+rag: ## stage 7 build and embed the RAG corpus
+	bash scripts/submit.sh 07_build_rag_corpus.py
+
 experiments: ## stage 5 distribution experiments E1..E7
 	bash scripts/submit.sh 05_experiments.py --repeats 3
 
-pipeline: ## stages 1 to 5 in order
+pipeline: ## stages 1 to 5 and 7 in order
 	bash scripts/run_pipeline.sh
 
 scaling: ## stage 6 scale x cores grid
@@ -53,6 +56,18 @@ figures: ## build report figures from results/
 dashboard: ## start the Streamlit dashboard on http://localhost:8501
 	docker compose up -d --build dashboard
 	@echo "Dashboard: http://localhost:8501"
+
+eval-retrieval: ## score the retrieval pipeline on the golden set (no API key)
+	PYTHONPATH=src python3 eval/run_retrieval_eval.py
+
+eval-agent: ## score the agent end to end (calls the Claude API, costs money)
+	PYTHONPATH=src python3 eval/run_agent_eval.py
+
+mcp: ## serve the data to MCP clients over stdio
+	PYTHONPATH=src python3 -m f1.ai.mcp_server
+
+test: ## unit tests of the AI layer (no API key)
+	python3 -m pytest -q tests
 
 snapshot: ## copy gold tables + results into snapshot/ for the hosted dashboard
 	bash scripts/make_snapshot.sh

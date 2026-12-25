@@ -14,7 +14,7 @@ The feedback said the first proposal was overscoped and that the project is grad
 | Machine learning | two models | **Core.** one Spark MLlib GBT model (lap pace and tyre degradation) |
 | Dashboard | React or Streamlit | Light. small Streamlit app to present results |
 | Kafka + Structured Streaming | core | **Stretch.** code included, run only if time permits |
-| RAG, vector DB, LLM, query routing | core | **Stretch.** plan only, see `stretch/rag/README.md` |
+| RAG, vector DB, LLM, query routing | core | **Stretch.** Built after the course project, see `docs/ai-assistant.md` |
 | Multiple data sources (OpenF1 telemetry) | core | Dropped. one clean, well known dataset instead |
 
 Revised objectives (can be pasted into the updated proposal):

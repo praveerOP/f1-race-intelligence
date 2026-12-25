@@ -1,0 +1,4 @@
+# Everything for the AI layer: assistant, MCP server, evaluation, tests (Python 3.11+)
+-r dashboard/requirements.txt
+mcp>=2,<3
+pytest>=8
