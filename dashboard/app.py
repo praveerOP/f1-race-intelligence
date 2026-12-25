@@ -39,7 +39,7 @@ TEAMS = {
     "Caterham": "#0B7A3B", "Marussia": "#A3283A", "Manor Marussia": "#A3283A",
 }
 
-st.set_page_config(page_title="F1 Race Intelligence", page_icon="🏁", layout="centered")
+st.set_page_config(page_title="F1.gpt", page_icon="🏁", layout="centered")
 
 
 # ------------------------------------------------------------------------ data
@@ -277,5 +277,5 @@ def page_about():
 PAGES = {"Ask": page_ask, "Races": page_races, "Teams": page_teams,
          "Performance": page_performance, "About": page_about}
 
-st.sidebar.markdown("### 🏁 F1 Race Intelligence")
+st.sidebar.markdown("### 🏁 F1.gpt")
 PAGES[st.sidebar.radio("Page", list(PAGES), label_visibility="collapsed")]()

@@ -38,7 +38,7 @@
         "circuit": 0.571,
         "project": 0.8
       },
-      "latency_ms_p50": 1.2
+      "latency_ms_p50": 1.1
     },
     "dense": {
       "test": {
@@ -76,7 +76,7 @@
         "circuit": 0.857,
         "project": 1.0
       },
-      "latency_ms_p50": 2.7
+      "latency_ms_p50": 2.5
     },
     "hybrid": {
       "test": {
@@ -114,20 +114,20 @@
         "circuit": 0.857,
         "project": 1.0
       },
-      "latency_ms_p50": 4.5
+      "latency_ms_p50": 4.2
     },
     "hybrid + rerank": {
       "test": {
         "n": 45,
         "hit@1": 0.8,
-        "hit@5": 0.911,
+        "hit@5": 0.933,
         "hit@5_ci95": [
-          0.822,
-          0.978
+          0.844,
+          1.0
         ],
-        "mrr@10": 0.85,
+        "mrr@10": 0.851,
         "mrr@10_ci95": [
-          0.75,
+          0.751,
           0.935
         ]
       },
@@ -150,9 +150,9 @@
         "nickname": 1.0,
         "season": 0.889,
         "circuit": 0.857,
-        "project": 0.8
+        "project": 1.0
       },
-      "latency_ms_p50": 136.0
+      "latency_ms_p50": 131.1
     }
   }
 }

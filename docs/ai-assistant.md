@@ -44,7 +44,7 @@ Citations are checked in code. An id that was never retrieved is shown as not ve
 | Keywords (BM25) | 0.42 | 0.62 | 0.53 |
 | Dense vectors | 0.53 | 0.80 | 0.65 |
 | Hybrid (rank fusion) | 0.58 | 0.84 | 0.69 |
-| **Hybrid and reranker** | **0.80** | **0.91** | **0.85** |
+| **Hybrid and reranker** | **0.80** | **0.93** | **0.85** |
 
 One question is worth about 2 points, so read small differences with care. These documents are part of the index too, so editing them can move a score by a question.
 

@@ -1,4 +1,4 @@
-# F1 Race Intelligence
+# F1.gpt
 
 Ask anything about 77 seasons of Formula 1. Built on an Apache Spark data lake, with a RAG assistant that shows its sources.
 

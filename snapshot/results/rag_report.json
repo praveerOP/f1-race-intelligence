@@ -1,6 +1,6 @@
 {
   "documents": 5358,
-  "embedded_this_run": 2,
+  "embedded_this_run": 7,
   "by_type": {
     "race_result": 1171,
     "driver_season": 3257,
@@ -11,5 +11,5 @@
   "model": "BAAI/bge-small-en-v1.5",
   "dimensions": 384,
   "cores": 4,
-  "seconds": 8.1
+  "seconds": 8.4
 }
