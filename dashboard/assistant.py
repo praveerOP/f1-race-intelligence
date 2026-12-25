@@ -7,6 +7,7 @@ semantic search engine, because retrieval runs locally.
 import datetime
 import json
 import os
+import re
 import sys
 
 import streamlit as st
@@ -16,6 +17,7 @@ sys.path.insert(0, os.path.join(ROOT, "src"))
 
 SESSION_LIMIT = 5   # questions per visitor on the site owner's key
 DAILY_LIMIT = 50    # questions per day for all visitors on the site owner's key
+AVATARS = {"user": "👤", "assistant": "🏎️"}
 SEARCH_EXAMPLES = [
     "The race where Pastor Maldonado won",
     "Lewis Hamilton's 2020 season",
@@ -131,41 +133,37 @@ def answer_with_agent(toolbox, key, question, history):
     return message
 
 
+def readable(text):
+    """Reports are written as one paragraph for the search model. Give people one fact per line."""
+    labels = ("Winner:|Top 10:|Biggest climb:|Not classified:|Fastest race pace|Fastest clean lap:|Tyre degradation:|"
+              "Longest clean stint:|Pit stops|The winner|Won:|Average race pace|Points are|Most wins, |Recent winners:|"
+              "Typical tyre")
+    return re.sub(rf"(?<=[.:]) (?=(?:{labels}))", "\n\n", text)
+
+
 def answer_with_search(toolbox, question):
     hits = toolbox.retriever.search(question, k=5)
     top = hits[0]
-    text = f"Best match: **{top.title}**\n\n{top.text}"
+    text = f"**{top.title}**\n\n{readable(top.text)}"
     st.markdown(md(text))
-    return {"role": "assistant", "content": text, "sources": as_dicts(hits[1:]), "source_label": "More matches"}
+    return {"role": "assistant", "content": text, "sources": as_dicts(hits[1:]), "source_label": "Other matches"}
 
 
-def show_quality(results_json):
-    report = results_json("rag_eval")
-    if not report:
-        return
-    with st.expander("How good is the retrieval?"):
-        rows = [{"pipeline": name, "hit@1": c["test"]["hit@1"], "hit@5": c["test"]["hit@5"],
-                 "MRR@10": c["test"]["mrr@10"]} for name, c in report["configs"].items()]
-        st.dataframe(rows, hide_index=True)
-        n = next(iter(report["configs"].values()))["test"]["n"]
-        st.caption(f"{n} held-out questions over {report['documents']:,} documents.")
-
-
-def page(results_json):
+def page():
     st.title("Ask the race engineer")
-    own = st.sidebar.text_input("Anthropic API key (optional)", type="password",
-                                help="Used for this session only. It is not stored or logged.")
     shared = owner_key()
+    own = st.session_state.get("own_key", "")
     key = own or shared
-    st.caption("Claude picks between hybrid search over race reports and SQL on the data, and cites its sources."
-               if key else
-               "Search mode: finds the best matching race reports with a local model. "
-               "Add an Anthropic API key in the sidebar for written answers.")
-    show_quality(results_json)
+    left, right = st.columns([3, 1], vertical_alignment="center")
+    left.caption("Answers come from the race data, with sources." if key else
+                 "Finds the matching race report. Add an API key for written answers.")
+    with right.popover("API key", width="stretch"):
+        st.text_input("Anthropic API key", type="password", key="own_key",
+                      help="Used for this session only. It is not stored or logged.")
 
     chat = st.session_state.setdefault("chat", [])
     for m in chat:
-        with st.chat_message(m["role"]):
+        with st.chat_message(m["role"], avatar=AVATARS[m["role"]]):
             st.markdown(md(m["content"]))
             show_extras(m)
 
@@ -179,10 +177,10 @@ def page(results_json):
     if not question:
         return
 
-    with st.chat_message("user"):
+    with st.chat_message("user", avatar=AVATARS["user"]):
         st.markdown(md(question))
     history = [(q["content"], a["content"]) for q, a in zip(chat[::2], chat[1::2]) if not a.get("failed")][-4:]
-    with st.chat_message("assistant"):
+    with st.chat_message("assistant", avatar=AVATARS["assistant"]):
         blocked = within_limits() if key and not own else None
         toolbox = load_toolbox()
         if blocked:

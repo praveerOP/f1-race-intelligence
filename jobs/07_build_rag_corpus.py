@@ -2,7 +2,7 @@
 
 What:  Writes gold/rag_documents: one row per document with text, metadata and
        a 384 dimension embedding. Documents are race results, race analyses,
-       driver seasons, circuit profiles and the project's own README.
+       driver seasons, circuit profiles and the project's own documentation.
 How:   Each race is assembled with groupBy + collect_list, so all rows of a race
        meet on one executor. mapInPandas then renders the text and runs the
        embedding model INSIDE the executors: each task loads the ONNX model once
@@ -25,6 +25,8 @@ from f1 import config
 from f1.ai import corpus
 from f1.metrics import save_json
 from f1.spark_session import get_spark
+
+PROJECT_FILES = ("README.md", "docs/architecture.md", "docs/ai-assistant.md")
 
 DOC_SCHEMA = T.StructType([
     T.StructField("doc_id", T.StringType(), False),
@@ -109,11 +111,14 @@ def circuit_profiles(spark):
 
 
 def project_docs():
-    path = os.path.join(config.PROJECT_ROOT, "README.md")
-    with open(path, encoding="utf-8") as fh:
-        sections = corpus.split_markdown(fh.read())
-    return [(f"project-{i:03d}", "project", heading, f"Project documentation, {heading}.\n{body}",
-             None, None, None, None) for i, (heading, body) in enumerate(sections)]
+    docs = []
+    for path in PROJECT_FILES:
+        with open(os.path.join(config.PROJECT_ROOT, path), encoding="utf-8") as fh:
+            for i, (heading, body) in enumerate(corpus.split_markdown(fh.read())):
+                name = os.path.splitext(os.path.basename(path))[0].lower()
+                docs.append((f"project-{name}-{i:03d}", "project", heading,
+                             f"Project documentation, {heading}.\n{body}", None, None, None, None))
+    return docs
 
 
 def render_races(batches):

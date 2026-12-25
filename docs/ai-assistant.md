@@ -39,6 +39,15 @@ Citations are checked in code. An id that was never retrieved is shown as not ve
 
 **Retrieval** (`make eval-retrieval`): 68 questions, of which 23 are for tuning and 45 are held out. Relevance is a rule on metadata, and race labels are checked against the results table. CI fails when hit@5 drops below 0.85.
 
+| Pipeline, 45 held-out questions | hit@1 | hit@5 | MRR@10 |
+|---|---|---|---|
+| Keywords (BM25) | 0.42 | 0.62 | 0.53 |
+| Dense vectors | 0.53 | 0.80 | 0.65 |
+| Hybrid (rank fusion) | 0.58 | 0.84 | 0.69 |
+| **Hybrid and reranker** | **0.80** | **0.91** | **0.85** |
+
+One question is worth about 2 points, so read small differences with care. These documents are part of the index too, so editing them can move a score by a question.
+
 **Agent** (`make eval-agent`): 19 questions. Expected values are computed with SQL at run time, four questions cannot be answered from the data, and a second model checks that each claim is supported by the tool outputs. This calls the Claude API and costs money, so it does not run in CI. No scores are published here until it has been run.
 
 ## Run it
